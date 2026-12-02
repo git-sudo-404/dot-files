@@ -1,19 +1,32 @@
+local function plain_java_root(path)
+  local dir = vim.fs.dirname(path)
+  while dir do
+    local src = dir .. "/src"
+    local stat = vim.uv.fs_stat(src)
+    if stat and stat.type == "directory" and path:sub(1, #src + 1) == src .. "/" then
+      return dir
+    end
+    local parent = vim.fs.dirname(dir)
+    if parent == dir then
+      break
+    end
+    dir = parent
+  end
+end
+
 return {
-  "mfussenegger/nvim-jdtls",
-  commit = "6e9d953f0b82bccdb834cfde0e893f3119c22592",
-  ft = "java",
-  dependencies = { "mfussenegger/nvim-dap", "JavaHello/spring-boot.nvim" },
-  config = function()
-    -- The custom global cmp setup omits snippet expansion; supply it for Java only.
-    require("cmp").setup.filetype("java", {
-      snippet = { expand = function(args) require("luasnip").lsp_expand(args.body) end },
-    })
-    local group = vim.api.nvim_create_augroup("user_java", { clear = true })
-    vim.api.nvim_create_autocmd("FileType", {
-      group = group,
-      pattern = "java",
-      callback = function() require("java.setup").start() end,
-    })
-    require("java.setup").start()
-  end,
+  {
+    "mfussenegger/nvim-jdtls",
+    opts = function(_, opts)
+      opts.root_dir = function(path)
+        return plain_java_root(path) or vim.fs.root(path, vim.lsp.config.jdtls.root_markers)
+      end
+      opts.project_name = function(root)
+        return root and (vim.fs.basename(root) .. "-" .. vim.fn.sha256(root):sub(1, 12))
+      end
+      opts.settings.java.project = vim.tbl_deep_extend("force", opts.settings.java.project or {}, {
+        sourcePaths = { "src" },
+      })
+    end,
+  },
 }
